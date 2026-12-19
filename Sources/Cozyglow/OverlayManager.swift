@@ -1,7 +1,8 @@
 import AppKit
 
-/// Crée une fenêtre overlay transparente et click-through par écran,
-/// contenant la neige et/ou la guirlande.
+/// Gère deux couches d'overlay par écran :
+///  - arrière (sous les fenêtres) : neige qui tombe, accumulation au sol, déneigeuse
+///  - avant   (au-dessus)         : caps sur les bords, bonhomme, bouffées, guirlande
 final class OverlayManager {
     private var windows: [OverlayWindow] = []
     private var snow = false
@@ -14,39 +15,38 @@ final class OverlayManager {
         screenObserver = NotificationCenter.default.addObserver(
             forName: NSApplication.didChangeScreenParametersNotification,
             object: nil, queue: .main) { [weak self] _ in
-            guard let self else { return }
-            self.rebuild()
+            self?.rebuild()
         }
     }
 
-    /// Fait passer la déneigeuse sur tous les écrans.
+    private var backWindows: [OverlayWindow] { windows.filter { $0.role == .back } }
+    private var frontWindows: [OverlayWindow] { windows.filter { $0.role == .front } }
+
+    /// Fait passer la déneigeuse (couche arrière).
     func triggerPlow() {
-        for w in windows { w.content.snow.triggerPlow() }
+        for w in backWindows { w.content.snow.triggerPlow() }
     }
 
     func setBuildMode(_ on: Bool) {
-        for w in windows {
+        for w in frontWindows {
             w.ignoresMouseEvents = !on
             w.content.snow.setBuildMode(on)
         }
     }
 
     func clearSnowman() {
-        for w in windows { w.content.snow.clearSnowman() }
+        for w in frontWindows { w.content.snow.clearSnowman() }
     }
 
     private func startPlowTimer() {
         plowTimer?.invalidate()
         guard snow else { return }
-        // Toutes les 35 minutes.
         plowTimer = Timer.scheduledTimer(withTimeInterval: 35 * 60, repeats: true) { [weak self] _ in
             self?.triggerPlow()
         }
     }
 
-    private func stopPlowTimer() {
-        plowTimer?.invalidate(); plowTimer = nil
-    }
+    private func stopPlowTimer() { plowTimer?.invalidate(); plowTimer = nil }
 
     func update(snow: Bool, garland: Bool, theme: Theme) {
         self.snow = snow
@@ -57,11 +57,11 @@ final class OverlayManager {
 
     func applyTheme(_ theme: Theme) {
         self.theme = theme
-        for w in windows { w.content.setTheme(theme) }
+        for w in frontWindows { w.content.setTheme(theme) }
     }
 
     func setAudioLevel(_ level: CGFloat) {
-        for w in windows { w.content.garland.audioLevel = level }
+        for w in frontWindows { w.content.garland?.audioLevel = level }
     }
 
     private func rebuild() {
@@ -71,63 +71,84 @@ final class OverlayManager {
         guard snow || garland else { stopPlowTimer(); return }
 
         for screen in NSScreen.screens {
-            let win = OverlayWindow(screen: screen)
-            win.content.snow.attach(screen: screen)
-            win.content.configure(snow: snow, garland: garland, theme: theme)
-            win.orderFrontRegardless()
-            windows.append(win)
+            // Couche arrière : uniquement si la neige est active.
+            if snow {
+                let back = OverlayWindow(screen: screen, role: .back)
+                back.content.snow.attach(screen: screen)
+                back.content.configure(snow: true, garland: false, theme: theme)
+                back.orderFrontRegardless()   // le niveau (-1) le garde sous les apps
+                windows.append(back)
+            }
+            // Couche avant : dès que neige ou guirlande est active.
+            let front = OverlayWindow(screen: screen, role: .front)
+            front.content.snow.attach(screen: screen)
+            front.content.configure(snow: snow, garland: garland, theme: theme)
+            front.orderFrontRegardless()
+            windows.append(front)
         }
         startPlowTimer()
     }
 }
 
 final class OverlayWindow: NSWindow {
+    let role: SnowView.Role
     let content: OverlayContentView
 
-    init(screen: NSScreen) {
-        content = OverlayContentView(frame: CGRect(origin: .zero, size: screen.frame.size))
-        super.init(contentRect: screen.frame,
-                   styleMask: .borderless,
-                   backing: .buffered,
-                   defer: false)
+    init(screen: NSScreen, role: SnowView.Role) {
+        self.role = role
+        content = OverlayContentView(frame: CGRect(origin: .zero, size: screen.frame.size), role: role)
+        super.init(contentRect: screen.frame, styleMask: .borderless, backing: .buffered, defer: false)
         isOpaque = false
         backgroundColor = .clear
         hasShadow = false
         ignoresMouseEvents = true
-        level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.maximumWindow)) - 1)
+        switch role {
+        case .back:
+            // Sous les fenêtres d'apps, au-dessus du bureau/icônes.
+            level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.normalWindow)) - 1)
+        case .front:
+            level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.maximumWindow)) - 1)
+        }
         collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenAuxiliary]
         setFrame(screen.frame, display: true)
         contentView = content
     }
+
+    override var canBecomeKey: Bool { !ignoresMouseEvents }
 }
 
-/// Vue qui empile neige (dessous) et guirlande (dessus).
+/// Contenu d'une couche : neige (selon le rôle) et, pour la couche avant, la guirlande.
 final class OverlayContentView: NSView {
-    let snow = SnowView()
-    let garland = GarlandView()
+    let snow: SnowView
+    let garland: GarlandView?
 
-    override init(frame frameRect: NSRect) {
+    init(frame frameRect: NSRect, role: SnowView.Role) {
+        snow = SnowView(frame: frameRect)
+        snow.role = role
+        garland = (role == .front) ? GarlandView(frame: frameRect) : nil
         super.init(frame: frameRect)
         wantsLayer = true
         snow.frame = bounds
-        garland.frame = bounds
         snow.autoresizingMask = [.width, .height]
-        garland.autoresizingMask = [.width, .height]
         addSubview(snow)
-        addSubview(garland)
+        if let g = garland {
+            g.frame = bounds
+            g.autoresizingMask = [.width, .height]
+            addSubview(g)
+        }
     }
     required init?(coder: NSCoder) { fatalError() }
 
     func configure(snow showSnow: Bool, garland showGarland: Bool, theme: Theme) {
         snow.isHidden = !showSnow
-        garland.isHidden = !showGarland
-        garland.setTheme(theme)
         if showSnow { snow.start() } else { snow.stop() }
-        garland.needsLayoutBulbs = true
-        garland.needsDisplay = true
+        if let g = garland {
+            g.isHidden = !showGarland
+            g.setTheme(theme)
+            g.needsLayoutBulbs = true
+            g.needsDisplay = true
+        }
     }
 
-    func setTheme(_ theme: Theme) {
-        garland.setTheme(theme)
-    }
+    func setTheme(_ theme: Theme) { garland?.setTheme(theme) }
 }

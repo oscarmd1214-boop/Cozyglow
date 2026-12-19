@@ -17,6 +17,11 @@ final class SnowView: NSView {
     }
     private struct Ball { var x: CGFloat; var y: CGFloat; var r: CGFloat }
 
+    /// back = sous les fenêtres (neige qui tombe, sol, déneigeuse).
+    /// front = au-dessus (caps sur les bords, bonhomme, bouffées).
+    enum Role { case back, front }
+    var role: Role = .front
+
     private var screenFrame: CGRect = .zero
     private var ambient: CAEmitterLayer?
 
@@ -89,13 +94,15 @@ final class SnowView: NSView {
         guard !snowing else { return }
         snowing = true
         wantsLayer = true
-        startAmbient()
+        if role == .back { startAmbient() }
         lastTick = CACurrentMediaTime()
         renderTimer = Timer.scheduledTimer(withTimeInterval: 1.0/24.0, repeats: true) { [weak self] _ in self?.tick() }
         RunLoop.main.add(renderTimer!, forMode: .common)
-        pollTimer = Timer.scheduledTimer(withTimeInterval: 0.4, repeats: true) { [weak self] _ in self?.pollWindows() }
-        RunLoop.main.add(pollTimer!, forMode: .common)
-        pollWindows()
+        if role == .front {
+            pollTimer = Timer.scheduledTimer(withTimeInterval: 0.4, repeats: true) { [weak self] _ in self?.pollWindows() }
+            RunLoop.main.add(pollTimer!, forMode: .common)
+            pollWindows()
+        }
     }
 
     func stop() {
@@ -110,7 +117,7 @@ final class SnowView: NSView {
     }
 
     func triggerPlow() {
-        guard snowing, plowX.isNaN else { return }
+        guard snowing, role == .back, plowX.isNaN else { return }
         plowX = -140; plowMound = 0
     }
 
@@ -166,7 +173,7 @@ final class SnowView: NSView {
 
     // MARK: Détection fenêtres (positions + ordre)
     private func pollWindows() {
-        guard snowing else { return }
+        guard snowing, role == .front else { return }
         let myPID = Int(ProcessInfo.processInfo.processIdentifier)
         guard let infos = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]]
         else { return }
@@ -217,15 +224,18 @@ final class SnowView: NSView {
         let dt = CGFloat(min(0.1, now - lastTick)); lastTick = now
 
         if snowing {
-            for i in ground.indices where ground[i] < groundMax {
-                ground[i] = min(groundMax, ground[i] + accumRate * dt * groundNoise[i])
-            }
-            for (k, var l) in ledges where l.cap < capMax {
-                l.cap = min(capMax, l.cap + capRate * dt); ledges[k] = l
+            if role == .back {
+                for i in ground.indices where ground[i] < groundMax {
+                    ground[i] = min(groundMax, ground[i] + accumRate * dt * groundNoise[i])
+                }
+            } else {
+                for (k, var l) in ledges where l.cap < capMax {
+                    l.cap = min(capMax, l.cap + capRate * dt); ledges[k] = l
+                }
             }
         }
 
-        if !plowX.isNaN {
+        if role == .back, !plowX.isNaN {
             plowX += plowSpeed * dt
             var cleared: CGFloat = 0
             for i in ground.indices {
@@ -241,11 +251,14 @@ final class SnowView: NSView {
     override func draw(_ dirtyRect: NSRect) {
         guard let ctx = NSGraphicsContext.current?.cgContext else { return }
         ctx.clear(bounds)
-        drawGround(ctx)
-        drawCaps(ctx)
-        drawSnowman(ctx)
-        if !plowX.isNaN { drawPlow(ctx, x: plowX) }
-        if buildMode { drawBuildHint(ctx) }
+        if role == .back {
+            drawGround(ctx)
+            if !plowX.isNaN { drawPlow(ctx, x: plowX) }
+        } else {
+            drawCaps(ctx)
+            drawSnowman(ctx)
+            if buildMode { drawBuildHint(ctx) }
+        }
     }
 
     private func snowWhite(_ a: CGFloat) -> CGColor { NSColor(srgbRed: 0.97, green: 0.98, blue: 1.0, alpha: a).cgColor }
