@@ -92,8 +92,14 @@ final class AppState: ObservableObject {
         }
     }
 
+    @Published var buildMode = false { didSet { overlay.setBuildMode(buildMode) } }
+
     func triggerPlow() {
         overlay.triggerPlow()
+    }
+
+    func clearSnowman() {
+        overlay.clearSnowman()
     }
 
     func toggleWallpaper() {

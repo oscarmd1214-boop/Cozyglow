@@ -34,6 +34,10 @@ struct MenuContent: View {
             Button("Faire passer la déneigeuse 🚜") {
                 state.triggerPlow()
             }
+            Toggle("Mode construction du bonhomme ⛄", isOn: $state.buildMode)
+            Button("Effacer le bonhomme") {
+                state.clearSnowman()
+            }
         }
 
         Divider()

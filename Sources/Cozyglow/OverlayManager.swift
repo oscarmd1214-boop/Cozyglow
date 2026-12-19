@@ -24,6 +24,17 @@ final class OverlayManager {
         for w in windows { w.content.snow.triggerPlow() }
     }
 
+    func setBuildMode(_ on: Bool) {
+        for w in windows {
+            w.ignoresMouseEvents = !on
+            w.content.snow.setBuildMode(on)
+        }
+    }
+
+    func clearSnowman() {
+        for w in windows { w.content.snow.clearSnowman() }
+    }
+
     private func startPlowTimer() {
         plowTimer?.invalidate()
         guard snow else { return }
