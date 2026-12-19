@@ -92,6 +92,10 @@ final class AppState: ObservableObject {
         }
     }
 
+    func triggerPlow() {
+        overlay.triggerPlow()
+    }
+
     func toggleWallpaper() {
         if wallpaperApplied {
             wallpaper.restore()

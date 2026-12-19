@@ -8,6 +8,7 @@ final class OverlayManager {
     private var garland = false
     private var theme: Theme = .classic
     private var screenObserver: NSObjectProtocol?
+    private var plowTimer: Timer?
 
     init() {
         screenObserver = NotificationCenter.default.addObserver(
@@ -16,6 +17,24 @@ final class OverlayManager {
             guard let self else { return }
             self.rebuild()
         }
+    }
+
+    /// Fait passer la déneigeuse sur tous les écrans.
+    func triggerPlow() {
+        for w in windows { w.content.snow.triggerPlow() }
+    }
+
+    private func startPlowTimer() {
+        plowTimer?.invalidate()
+        guard snow else { return }
+        // Toutes les 35 minutes.
+        plowTimer = Timer.scheduledTimer(withTimeInterval: 35 * 60, repeats: true) { [weak self] _ in
+            self?.triggerPlow()
+        }
+    }
+
+    private func stopPlowTimer() {
+        plowTimer?.invalidate(); plowTimer = nil
     }
 
     func update(snow: Bool, garland: Bool, theme: Theme) {
@@ -38,14 +57,16 @@ final class OverlayManager {
         for w in windows { w.orderOut(nil) }
         windows.removeAll()
 
-        guard snow || garland else { return }
+        guard snow || garland else { stopPlowTimer(); return }
 
         for screen in NSScreen.screens {
             let win = OverlayWindow(screen: screen)
+            win.content.snow.attach(screen: screen)
             win.content.configure(snow: snow, garland: garland, theme: theme)
             win.orderFrontRegardless()
             windows.append(win)
         }
+        startPlowTimer()
     }
 }
 

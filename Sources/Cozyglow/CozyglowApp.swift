@@ -30,6 +30,12 @@ struct MenuContent: View {
         Toggle("Guirlande 💡", isOn: $state.garlandOn)
         Toggle("Réactif au son 🎵", isOn: $state.audioReactive)
 
+        if state.snowOn {
+            Button("Faire passer la déneigeuse 🚜") {
+                state.triggerPlow()
+            }
+        }
+
         Divider()
 
         Menu("Thème") {
