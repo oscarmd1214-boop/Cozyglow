@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   build:
-    runs-on: macos-13
+    runs-on: xcode-27
     steps:
       - uses: actions/checkout@v4
 
@@ -19,7 +19,7 @@ jobs:
         run: xcodebuild -version
 
       - name: Install XcodeGen
-        run: brew install xcodegen
+        run: which xcodegen || brew install xcodegen
 
       - name: Generate Xcode project
         run: xcodegen generate
