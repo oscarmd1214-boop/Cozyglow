@@ -1,0 +1,5 @@
+Cozyglow.xcodeproj/
+build/
+DerivedData/
+*.zip
+.DS_Store

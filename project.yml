@@ -1,0 +1,37 @@
+name: Cozyglow
+options:
+  bundleIdPrefix: app.cozyglow
+  deploymentTarget:
+    macOS: "13.0"
+  createIntermediateGroups: true
+
+targets:
+  Cozyglow:
+    type: application
+    platform: macOS
+    sources:
+      - path: Sources/Cozyglow
+    resources:
+      - path: Resources/Assets.xcassets
+        optional: true
+    info:
+      path: Resources/Info.plist
+      properties:
+        CFBundleName: Cozyglow
+        CFBundleDisplayName: Cozyglow
+        CFBundleShortVersionString: "1.0.0"
+        CFBundleVersion: "1"
+        CFBundleIconFile: ""
+        LSUIElement: true
+        LSMinimumSystemVersion: "13.0"
+        NSHighResolutionCapable: true
+        NSHumanReadableCopyright: "© 2026 Cozyglow"
+        NSAudioCaptureUsageDescription: "Cozyglow écoute le son que joue votre Mac pour que les lumières dansent au rythme. Le son est transformé en niveaux de lumière et n'est jamais enregistré ni envoyé."
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.cozyglow.Cozyglow
+        MARKETING_VERSION: "1.0.0"
+        CURRENT_PROJECT_VERSION: "1"
+        ENABLE_HARDENED_RUNTIME: NO
+        COMBINE_HIDPI_IMAGES: YES
+        SWIFT_VERSION: "5.0"

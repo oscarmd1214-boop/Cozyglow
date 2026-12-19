@@ -1,0 +1,68 @@
+name: Build Cozyglow
+
+on:
+  push:
+    branches: [ main ]
+    tags: [ "v*" ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Select latest Xcode
+        run: sudo xcode-select -s /Applications/Xcode_15.4.app || sudo xcode-select -s /Applications/Xcode.app
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Build (Release, ad-hoc signed)
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project Cozyglow.xcodeproj \
+            -scheme Cozyglow \
+            -configuration Release \
+            -derivedDataPath build \
+            CODE_SIGN_IDENTITY="-" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            clean build | xcpretty || \
+          xcodebuild \
+            -project Cozyglow.xcodeproj \
+            -scheme Cozyglow \
+            -configuration Release \
+            -derivedDataPath build \
+            CODE_SIGN_IDENTITY="-" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            clean build
+
+      - name: Package .app into zip
+        run: |
+          APP=$(find build/Build/Products/Release -maxdepth 1 -name "Cozyglow.app" | head -1)
+          echo "Found app at: $APP"
+          # Signature ad-hoc pour que Gatekeeper laisse ouvrir après levée de la quarantaine
+          codesign --force --deep --sign - "$APP" || true
+          ditto -c -k --sequesterRsrc --keepParent "$APP" Cozyglow.zip
+          ls -la Cozyglow.zip
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Cozyglow-app
+          path: Cozyglow.zip
+
+      - name: Create GitHub Release (on tag)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: Cozyglow.zip
